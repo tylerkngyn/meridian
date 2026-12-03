@@ -14,12 +14,13 @@ interface AppHeaderProps {
   onOpenQuiz: () => void
   onOpenBlitz: () => void
   onToggleStudy: () => void
+  onOpenMultiplayer: () => void
   children: ReactNode
 }
 
 export function AppHeader({
   screen, projection, contentMode, loading, onProjectionChange, onContentChange,
-  onOpenQuiz, onOpenBlitz, onToggleStudy, children,
+  onOpenQuiz, onOpenBlitz, onToggleStudy, onOpenMultiplayer, children,
 }: AppHeaderProps) {
   const playing = isGameScreen(screen)
   return (
@@ -50,11 +51,13 @@ export function AppHeader({
           ))}
         </div>
         <button type="button" className={screen.startsWith('quiz') ? 'overlay-btn overlay-btn-active' : 'overlay-btn'}
-          onClick={onOpenQuiz} disabled={loading || screen === 'quiz'} hidden={screen === 'blitz'}>Locate</button>
+          onClick={onOpenQuiz} disabled={loading || screen === 'quiz'} hidden={screen === 'blitz' || screen === 'multiplayer'}>Locate</button>
         <button type="button" className={screen.startsWith('blitz') ? 'overlay-btn overlay-btn-active' : 'overlay-btn'}
-          onClick={onOpenBlitz} disabled={loading || screen === 'blitz'} hidden={screen === 'quiz'}>Blitz</button>
+          onClick={onOpenBlitz} disabled={loading || screen === 'blitz'} hidden={screen === 'quiz' || screen === 'multiplayer'}>Blitz</button>
         <button type="button" className={screen === 'study' ? 'overlay-btn overlay-btn-active' : 'overlay-btn'}
           onClick={onToggleStudy} aria-pressed={screen === 'study'} hidden={playing}>Study</button>
+        <button type="button" className={screen === 'multiplayer' ? 'overlay-btn overlay-btn-active' : 'overlay-btn'}
+          onClick={onOpenMultiplayer} disabled={playing} hidden={screen === 'quiz' || screen === 'blitz'}>Multiplayer</button>
         <AuthPanel />
       </div>
     </header>

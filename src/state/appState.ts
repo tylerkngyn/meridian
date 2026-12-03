@@ -1,7 +1,7 @@
 import type { MapProjection } from '../lib/mapTheme'
 import type { ContentMode } from '../types'
 
-export type Screen = 'browse' | 'quiz-setup' | 'quiz' | 'blitz-setup' | 'blitz' | 'study'
+export type Screen = 'browse' | 'quiz-setup' | 'quiz' | 'blitz-setup' | 'blitz' | 'study' | 'multiplayer'
 type Game = 'quiz' | 'blitz'
 
 export interface AppState {
@@ -23,13 +23,14 @@ export type AppAction =
   | { type: 'set-projection'; projection: MapProjection }
   | { type: 'set-content'; contentMode: ContentMode }
   | { type: 'user-changed' }
+  | { type: 'open-multiplayer' }
 
 export function createAppState(contentMode: ContentMode = 'countries'): AppState {
   return { screen: 'browse', projection: 'globe', contentMode, selectedCountry: null, flyTo: null }
 }
 
 export function isGameScreen(screen: Screen): boolean {
-  return screen === 'quiz' || screen === 'blitz'
+  return screen === 'quiz' || screen === 'blitz' || screen === 'multiplayer'
 }
 
 function navigate(state: AppState, screen: Screen): AppState {
@@ -67,6 +68,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'set-content':
       return isGameScreen(state.screen) ? state : { ...state, contentMode: action.contentMode, selectedCountry: null }
     case 'user-changed':
-      return navigate(state, 'browse')
+      // Multiplayer guests have a separate server-issued identity from Supabase.
+      return state.screen === 'multiplayer' ? state : navigate(state, 'browse')
+    case 'open-multiplayer':
+      return isGameScreen(state.screen) ? state : navigate(state, 'multiplayer')
   }
 }

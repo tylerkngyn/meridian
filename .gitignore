@@ -31,3 +31,10 @@ dist-ssr
 # Generated reports
 coverage
 *.tsbuildinfo
+
+# Multiplayer infrastructure and browser-test artifacts
+cdk.out/
+playwright-report/
+test-results/
+.local-data/
+multiplayer-outputs.json

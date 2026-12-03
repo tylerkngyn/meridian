@@ -18,6 +18,10 @@ import { useQuiz, type LocatePickMode } from './hooks/useQuiz'
 import { MAP_COUNTRIES } from './data/countryCatalog'
 import { appReducer, createAppState, isGameScreen } from './state/appState'
 import type { AppMode, ContentMode } from './types'
+import { readSavedSession } from './multiplayer/client'
+import { useMultiplayer } from './multiplayer/useMultiplayer'
+import { MultiplayerPanel } from './multiplayer/MultiplayerPanel'
+import './multiplayer/multiplayer.css'
 
 const CONTENT_MODE_KEY = 'meridian-content-mode'
 
@@ -33,11 +37,19 @@ function readStoredContentMode(): ContentMode {
 
 export default function App() {
   const { user, loading: authLoading } = useAuth()
-  const [state, dispatch] = useReducer(appReducer, undefined, () => createAppState(readStoredContentMode()))
+  const [state, dispatch] = useReducer(appReducer, undefined, () => {
+    const initial = createAppState(readStoredContentMode())
+    return readSavedSession() ? { ...initial, screen: 'multiplayer' as const } : initial
+  })
   const { screen, projection, contentMode, selectedCountry, flyTo } = state
   const [blitzError, setBlitzError] = useState<string | null>(null)
   const quiz = useQuiz(user?.id)
   const blitz = useBlitz(user?.id)
+  const multiplayerLive = screen === 'multiplayer'
+  const multiplayer = useMultiplayer(multiplayerLive)
+  const multiplayerRound = multiplayer.snapshot?.round
+  const multiplayerRevealed = multiplayer.snapshot?.phase === 'round-result' || multiplayer.snapshot?.phase === 'finished'
+  const multiplayerAnswer = multiplayerRevealed ? multiplayerRound?.answerCode : null
   const missStats = useMissStats(user?.id, contentMode)
   const { refresh } = missStats
   const quizLive = screen === 'quiz'
@@ -123,8 +135,16 @@ export default function App() {
     dispatch({ type: 'toggle-study' })
   }
 
+  function openMultiplayer() {
+    if (contentLocked) return
+    quiz.reset()
+    blitz.reset()
+    dispatch({ type: 'open-multiplayer' })
+  }
+
   function handleCountrySelect(code: string, opts?: { fly?: boolean }) {
-    if (quizLive) quiz.answer(code)
+    if (multiplayerLive) multiplayer.submitAnswer(code)
+    else if (quizLive) quiz.answer(code)
     else dispatch({ type: 'select-country', code, fly: opts?.fly })
   }
 
@@ -138,8 +158,8 @@ export default function App() {
     return result.ok
   }
 
-  const mapInteractive = browseMode || studyOn || (quizLive && quiz.phase === 'playing')
-  const showSidePanel = quizLive || studyOn || blitzLive
+  const mapInteractive = multiplayerLive ? multiplayer.canAnswer : browseMode || studyOn || (quizLive && quiz.phase === 'playing')
+  const showSidePanel = quizLive || studyOn || blitzLive || multiplayerLive
 
   return (
     <div className="app-root">
@@ -151,10 +171,10 @@ export default function App() {
           askMap={missStats.askMap}
           maxMisses={missStats.maxMisses}
           targetCode={
-            quizLive && quiz.phase !== 'finished' ? (quiz.current?.code ?? null) : null
+            multiplayerLive ? multiplayerAnswer : quizLive && quiz.phase !== 'finished' ? (quiz.current?.code ?? null) : null
           }
           selectedCode={
-            quizLive && quiz.phase !== 'finished'
+            multiplayerLive ? multiplayer.selectedCountryCode : quizLive && quiz.phase !== 'finished'
               ? quiz.selectedCode
               : blitzLive
                 ? blitz.lastNamedCode
@@ -165,19 +185,20 @@ export default function App() {
           }
           interactive={mapInteractive}
           showHoverNames={
-            browseMode ||
+            (multiplayerLive && multiplayer.snapshot?.phase !== 'round') || browseMode ||
             quiz.phase === 'finished' ||
             blitz.phase === 'finished' ||
             blitz.phase === 'playing'
           }
-          capitalHoverHints={browseMode || contentMode === 'capitals'}
+          capitalHoverHints={!multiplayerLive && (browseMode || contentMode === 'capitals')}
           showCapitalMarker={browseMode}
           hoverNameCodes={blitz.phase === 'playing' ? blitz.namedCodes : undefined}
           flyToCode={flyTo?.code ?? null}
           flyToNonce={flyTo?.nonce ?? 0}
           namedCodes={blitzLive ? blitz.namedCodes : []}
-          resultCorrectCodes={quiz.phase === 'finished' ? quiz.correctCodes : []}
-          resultMissedCodes={quiz.phase === 'finished' ? quiz.missedCodes : []}
+          resultCorrectCodes={multiplayerLive && multiplayerAnswer ? [multiplayerAnswer] : quiz.phase === 'finished' ? quiz.correctCodes : []}
+          resultMissedCodes={multiplayerLive && multiplayerAnswer && multiplayer.selectedCountryCode && multiplayer.selectedCountryCode !== multiplayerAnswer
+            ? [multiplayer.selectedCountryCode] : quiz.phase === 'finished' ? quiz.missedCodes : []}
           onCountryClick={(code) => {
             handleCountrySelect(code)
           }}
@@ -194,6 +215,7 @@ export default function App() {
         onOpenQuiz={openQuizLaunch}
         onOpenBlitz={openBlitzLaunch}
         onToggleStudy={toggleStudy}
+        onOpenMultiplayer={openMultiplayer}
       >
         {browseMode && <CountrySearch onSelect={handleSearchSelect} />}
         {blitzLive && blitz.phase === 'playing' && (
@@ -209,7 +231,9 @@ export default function App() {
 
       {showSidePanel && (
         <aside className="side-panel">
-          {quizLive ? (
+          {multiplayerLive ? (
+            <MultiplayerPanel multiplayer={multiplayer} onExit={exitGame} />
+          ) : quizLive ? (
             <QuizPanel
               phase={quiz.phase}
               current={quiz.current}
